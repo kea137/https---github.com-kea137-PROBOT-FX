@@ -1,11 +1,11 @@
-"""CLI argument handling and interactive setup wizard."""
+"""CLI argument handling for PROBOT FX."""
 from __future__ import annotations
 
 import argparse
 import os
 import sys
 
-from trader_app.config import DEFAULT_SETTINGS, Settings, FeeModel
+from trader_app.config import DEFAULT_SETTINGS, Settings
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -136,119 +136,13 @@ def parse_settings() -> Settings:
     )
 
 
-def run_wizard() -> Settings | None:
-    """Interactive setup wizard for PROBOT FX."""
-    B = "\033[1m"
-    R = "\033[0m"
-    C = "\033[36m"
-    G = "\033[32m"
-    Y = "\033[33m"
-
-    print(f"\n{B}{'═' * 60}{R}")
-    print(f"{B}  PROBOT FX Setup Wizard{R}")
-    print(f"{B}{'═' * 60}{R}\n")
-
-    # Symbol
-    print(f"  {C}Popular forex pairs:{R}")
-    pairs = ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "NZDUSD", "USDCHF", "EURGBP"]
-    for i, p in enumerate(pairs, 1):
-        print(f"    {i}. {p}")
-    choice = input(f"\n  {G}Symbol (1-{len(pairs)} or type custom) [{Y}EURUSD{R}]: ").strip()
-    if choice.isdigit() and 1 <= int(choice) <= len(pairs):
-        symbol = pairs[int(choice) - 1]
-    elif choice:
-        symbol = choice.upper()
-    else:
-        symbol = "EURUSD"
-
-    # Timeframe
-    print(f"\n  {C}Timeframes:{R}")
-    tfs = ["1m", "5m", "15m", "30m", "1h", "4h", "1d"]
-    for i, tf in enumerate(tfs, 1):
-        print(f"    {i}. {tf}")
-    choice = input(f"  {G}Timeframe (1-{len(tfs)}) [{Y}1h{R}]: ").strip()
-    if choice.isdigit() and 1 <= int(choice) <= len(tfs):
-        timeframe = tfs[int(choice) - 1]
-    else:
-        timeframe = "1h"
-
-    # Strategy profile
-    print(f"\n  {C}Strategy profiles:{R}")
-    profiles = {
-        "1": ("Conservative", {"confluence_threshold": 4, "min_adx": 30.0, "risk_per_trade": 0.005}),
-        "2": ("Moderate", {"confluence_threshold": 3, "min_adx": 25.0, "risk_per_trade": 0.01}),
-        "3": ("Aggressive", {"confluence_threshold": 2, "min_adx": 20.0, "risk_per_trade": 0.02}),
-    }
-    for k, (name, _) in profiles.items():
-        print(f"    {k}. {name}")
-    choice = input(f"  {G}Profile (1-3) [{Y}Moderate{R}]: ").strip()
-    profile_name, profile_opts = profiles.get(choice, profiles["2"])
-
-    # Execution mode
-    print(f"\n  {C}Execution mode:{R}")
-    print(f"    1. Dry-run (no real orders)")
-    print(f"    2. Live trading (requires MT5)")
-    choice = input(f"  {G}Mode (1-2) [{Y}Dry-run{R}]: ").strip()
-    execute = choice == "2"
-
-    # Lot size
-    lot_str = input(f"\n  {G}Lot size [{Y}0.1{R}]: ").strip()
-    lot_size = float(lot_str) if lot_str else 0.1
-
-    # MT5 connection (if live)
-    login = None
-    server = None
-    password = None
-    mt5_path = None
-
-    if execute:
-        login_str = input(f"  {G}MT5 Login: {R}").strip()
-        login = int(login_str) if login_str else None
-        server = input(f"  {G}MT5 Server: {R}").strip() or None
-        password = os.getenv("MT5_PASSWORD")
-        if not password:
-            import getpass
-            password = getpass.getpass(f"  {G}MT5 Password: {R}")
-
-    # Summary
-    print(f"\n{B}{'─' * 60}{R}")
-    print(f"  {B}Configuration Summary:{R}")
-    print(f"    Symbol:     {C}{symbol}{R}")
-    print(f"    Timeframe:  {C}{timeframe}{R}")
-    print(f"    Profile:    {C}{profile_name}{R}")
-    print(f"    Lot size:   {C}{lot_size}{R}")
-    print(f"    Mode:       {C}{'Live' if execute else 'Dry-run'}{R}")
-    if execute:
-        print(f"    Login:      {C}{login}{R}")
-        print(f"    Server:     {C}{server}{R}")
-    print(f"{B}{'─' * 60}{R}")
-
-    confirm = input(f"\n  {G}Start bot? (y/n) [{Y}y{R}]: ").strip().lower()
-    if confirm and confirm != "y":
-        print("  Cancelled.")
-        return None
-
-    return Settings(
-        mt5_path=mt5_path,
-        login=login,
-        password=password,
-        server=server,
-        symbol=symbol,
-        timeframe=timeframe,
-        lot_size=lot_size,
-        execute_orders=execute,
-        poll_seconds=60,
-        confluence_threshold=profile_opts["confluence_threshold"],
-        min_adx=profile_opts["min_adx"],
-        risk_per_trade=profile_opts["risk_per_trade"],
-    )
-
-
 def main() -> int:
     from trader_app.bot import run_bot
 
-    # Wizard if no arguments
+    # When called with no arguments in an interactive terminal, launch the
+    # step-by-step setup wizard instead of argparse.
     if len(sys.argv) == 1 and sys.stdin.isatty() and sys.stdout.isatty():
+        from trader_app.wizard import run_wizard
         settings = run_wizard()
         if settings is None:
             return 0
